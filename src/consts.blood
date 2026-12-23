@@ -1,0 +1,23 @@
+namespace webgl
+
+/// WebGL2 enum constants. Values are the spec's decimal numbers.
+///
+/// v0.1 ships the constants the `Core` function list uses. The table grows with
+/// the function list; a value is never typed by hand without a test.
+pub const GL_TRIANGLES: u32 = 4
+pub const GL_TRIANGLE_FAN: u32 = 6
+pub const GL_UNSIGNED_SHORT: u32 = 5123
+pub const GL_UNSIGNED_INT: u32 = 5125
+pub const GL_ARRAY_BUFFER: u32 = 34962
+pub const GL_ELEMENT_ARRAY_BUFFER: u32 = 34963
+pub const GL_STATIC_DRAW: u32 = 35044
+pub const GL_FLOAT: u32 = 5126
+pub const GL_VERTEX_SHADER: u32 = 35633
+pub const GL_FRAGMENT_SHADER: u32 = 35632
+pub const GL_COLOR_BUFFER_BIT: u32 = 16384
+pub const GL_DEPTH_BUFFER_BIT: u32 = 256
+pub const GL_DEPTH_TEST: u32 = 2929
+pub const GL_LEQUAL: u32 = 515
+pub const GL_CULL_FACE: u32 = 2884
+pub const GL_BACK: u32 = 1029
+pub const GL_LESS: u32 = 513

@@ -1,0 +1,39 @@
+namespace webgl
+
+/// The WebGL2 calls this library binds, mapped to the JS host import table.
+/// Handles are `u32` ids minted by the host; `0` means failed or none.
+///
+/// This is the v0.1 `Core` set — the calls a 3D scene needs today. Additions
+/// are driven by a consumer that needs them; see `plan/PLAN.md` §3.3.
+extern service WebGl {
+    fn create_context(canvas_id: std.ffi.CStr) -> i32 = "gl_create_context"
+    fn make_shader(kind: u32) -> u32 = "gl_make_shader"
+    fn shader_source(shader: u32, src: std.ffi.CStr) = "gl_shader_source"
+    fn compile_shader(shader: u32) -> bool = "gl_compile_shader"
+    fn make_program() -> u32 = "gl_make_program"
+    fn attach_shader(prog: u32, shader: u32) = "gl_attach_shader"
+    fn link_program(prog: u32) -> bool = "gl_link_program"
+    fn use_program(prog: u32) = "gl_use_program"
+    fn make_buffer() -> u32 = "gl_make_buffer"
+    fn bind_buffer(kind: u32, buf: u32) = "gl_bind_buffer"
+    fn buffer_data_f32(kind: u32, data: [f32]) = "gl_buffer_data_f32"
+    fn buffer_data_u16(kind: u32, data: [u16]) = "gl_buffer_data_u16"
+    fn buffer_data_u32(kind: u32, data: [u32]) = "gl_buffer_data_u32"
+    fn make_vertex_array() -> u32 = "gl_make_vertex_array"
+    fn bind_vertex_array(vao: u32) = "gl_bind_vertex_array"
+    fn enable_attrib(index: u32) = "gl_enable_attrib"
+    fn attrib_pointer(index: u32, size: u32, stride: u32, offset: u32) = "gl_attrib_pointer"
+    fn attrib_pointer_int(index: u32, size: u32, stride: u32, offset: u32) = "gl_attrib_pointer_int"
+    fn viewport(w: u32, h: u32) = "gl_viewport"
+    fn clear(r: f32, g: f32, b: f32, a: f32) = "gl_clear"
+    fn draw_elements(count: u32, kind: u32, offset: u32) = "gl_draw_elements"
+    fn draw_arrays(kind: u32, first: u32, count: u32) = "gl_draw_arrays"
+    fn uniform_matrix4fv(prog: u32, name: std.ffi.CStr, data: [f32]) = "gl_uniform_matrix4fv"
+    fn uniform3f(prog: u32, name: std.ffi.CStr, x: f32, y: f32, z: f32) = "gl_uniform_3f"
+    fn uniform1f(prog: u32, name: std.ffi.CStr, x: f32) = "gl_uniform_1f"
+    fn enable_depth() = "gl_enable_depth"
+    fn enable_cull() = "gl_enable_cull"
+    fn disable_cull() = "gl_disable_cull"
+    fn enable_blend() = "gl_enable_blend"
+    fn disable_blend() = "gl_disable_blend"
+}
