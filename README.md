@@ -67,13 +67,21 @@ chain, introspection, context loss.
 
 ```sh
 blood check
+blood lint
 blood test
 ```
 
 The point of the record host is that the binding layer is exercised without a
-browser: an exact call sequence — every draw preceded by its `use_program`,
-no handle bound after it is deleted — is a test failure, not a rendering
-artifact someone notices later.
+browser: an exact call sequence — every draw preceded by its `use_program`, no
+zero handle minted, an unknown handle a no-op rather than a trap — is a test
+failure, not a rendering artifact someone notices later.
+
+`consts_tests.blood` checks the 17 enum values (especially the
+easily-transposed pairs), `record_tests.blood` checks one exact call sequence
+per group plus the handle edge cases and two `verify.property` invariants, and
+`src/record.blood` is the in-VM host they install with `provide { Record =
+Fake(log) }`. The record host is a second service rather than a layer: Blood
+refuses to install a layer over an `extern service`.
 
 ## Conventions
 

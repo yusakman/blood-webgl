@@ -1,0 +1,287 @@
+namespace webgl
+
+/// One recorded call: the WebGL2 operation and every scalar argument it saw.
+/// A `CStr` argument is recorded as `(addr, len)` — the string's bytes and its
+/// lifetime stay with the caller; the log holds only numbers.
+@derive(Copy, Eq)
+pub enum Call {
+    CreateContext { canvas: u64, canvas_len: u64 }
+    MakeShader { kind: u32 }
+    ShaderSource { shader: u32, src: u64, src_len: u64 }
+    CompileShader { shader: u32 }
+    MakeProgram
+    AttachShader { prog: u32, shader: u32 }
+    LinkProgram { prog: u32 }
+    UseProgram { prog: u32 }
+    MakeBuffer
+    BindBuffer { kind: u32, buf: u32 }
+    BufferDataF32 { kind: u32, floats: u64 }
+    BufferDataU16 { kind: u32, ints: u64 }
+    BufferDataU32 { kind: u32, ints: u64 }
+    MakeVertexArray
+    BindVertexArray { vao: u32 }
+    EnableAttrib { index: u32 }
+    AttribPointer { index: u32, size: u32, stride: u32, offset: u32 }
+    AttribPointerInt { index: u32, size: u32, stride: u32, offset: u32 }
+    Viewport { w: u32, h: u32 }
+    Clear { r: f32, g: f32, b: f32, a: f32 }
+    DrawElements { count: u32, kind: u32, offset: u32 }
+    DrawArrays { kind: u32, first: u32, count: u32 }
+    UniformMatrix4fv { prog: u32, name: u64, name_len: u64, floats: u64 }
+    Uniform3f { prog: u32, name: u64, name_len: u64, x: f32, y: f32, z: f32 }
+    Uniform1f { prog: u32, name: u64, name_len: u64, x: f32 }
+    EnableDepth
+    EnableCull
+    DisableCull
+    EnableBlend
+    DisableBlend
+}
+
+/// All 30 `Call` variants — the action space of a record/replay test.
+pub const CALL_KINDS: u64 = 30u64
+
+/// The record host's shape, in the same order and with the same signatures as
+/// `WebGl` (`src/gl.blood`).
+///
+/// `layer Record(...) : WebGl` is not expressible: `blood check` refuses a
+/// layer over an `extern service` ("provided by the host at run time", code
+/// `layer_service_mismatch`). So the in-VM host is its own `service`; a
+/// `provide { Record = Fake(log) }` swaps it in for a `needs { Record }` body
+/// and the real `WebGl` host stays what runs in a browser.
+service Record {
+    fn create_context(canvas_id: std.ffi.CStr) -> i32
+    fn make_shader(kind: u32) -> u32
+    fn shader_source(shader: u32, src: std.ffi.CStr)
+    fn compile_shader(shader: u32) -> bool
+    fn make_program() -> u32
+    fn attach_shader(prog: u32, shader: u32)
+    fn link_program(prog: u32) -> bool
+    fn use_program(prog: u32)
+    fn make_buffer() -> u32
+    fn bind_buffer(kind: u32, buf: u32)
+    fn buffer_data_f32(kind: u32, data: [f32])
+    fn buffer_data_u16(kind: u32, data: [u16])
+    fn buffer_data_u32(kind: u32, data: [u32])
+    fn make_vertex_array() -> u32
+    fn bind_vertex_array(vao: u32)
+    fn enable_attrib(index: u32)
+    fn attrib_pointer(index: u32, size: u32, stride: u32, offset: u32)
+    fn attrib_pointer_int(index: u32, size: u32, stride: u32, offset: u32)
+    fn viewport(w: u32, h: u32)
+    fn clear(r: f32, g: f32, b: f32, a: f32)
+    fn draw_elements(count: u32, kind: u32, offset: u32)
+    fn draw_arrays(kind: u32, first: u32, count: u32)
+    fn uniform_matrix4fv(prog: u32, name: std.ffi.CStr, data: [f32])
+    fn uniform3f(prog: u32, name: std.ffi.CStr, x: f32, y: f32, z: f32)
+    fn uniform1f(prog: u32, name: std.ffi.CStr, x: f32)
+    fn enable_depth()
+    fn enable_cull()
+    fn disable_cull()
+    fn enable_blend()
+    fn disable_blend()
+}
+
+/// The state the record host records into: one `Call` per invocation, in
+/// order, plus the handle ids it mints. There is no mutable global and no
+/// `std.Unsafe`: the test allocates the `Mutex<Log>`, shares a handle into the
+/// layer, and reads the log back through that handle.
+pub struct Log {
+    calls: Vec<Call>
+    next_id: u32
+    used: u64
+}
+
+pub fn Log.new() -> Log {
+    Log { calls: Vec.new(), next_id: 1u32, used: 0u64 }
+}
+
+pub fn Log.new_with_capacity(n: u64) -> Log {
+    Log { calls: Vec.with_capacity(n), next_id: 1u32, used: 0u64 }
+}
+
+/// The recorded calls, in invocation order.
+pub fn Log.calls(log: Log) -> Vec<Call> {
+    log.calls.clone()
+}
+
+/// The recorded calls as a borrowed slice of the same objects.
+pub fn Log.view(log: Log) -> [Call] {
+    log.calls.view_of()
+}
+
+/// Drop every recorded call, keeping the allocation.
+pub fn Log.clear(mut log: Log) {
+    log.calls.clear()
+}
+
+/// How many handles the host has minted since the log was created.
+pub fn Log.used(log: Log) -> u64 {
+    log.used
+}
+
+fn record(log: Shared<Mutex<Log>>, move c: Call) {
+    log.with_mutex { l => l.calls.push(move c) }
+}
+
+fn mint(log: Shared<Mutex<Log>>) -> u32 {
+    log.with_mutex { l =>
+        let id: u32 = l.next_id
+        l.next_id = id + 1u32
+        l.used = l.used + 1u64
+        id
+    }
+}
+
+fn cstr_len(c: std.ffi.CStr) -> u64 {
+    c.len()
+}
+
+/// The record host implementation: `provide { Record = Fake(log) }` installs
+/// it. Every invocation appends one `Call`. Handle-minting calls return fresh
+/// `u32` ids in call order starting at 1 — never 0. `0` and unknown handles are
+/// recorded as given and are otherwise a no-op, not a trap.
+layer Fake(move log: Shared<Mutex<Log>>) : Record {
+    fn create_context(canvas_id: std.ffi.CStr) -> i32 {
+        record(log, Call.CreateContext { canvas: canvas_id.as_ptr(), canvas_len: cstr_len(canvas_id) })
+        1
+    }
+    fn make_shader(kind: u32) -> u32 {
+        record(log, Call.MakeShader { kind: kind })
+        mint(log)
+    }
+    fn shader_source(shader: u32, src: std.ffi.CStr) {
+        record(log, Call.ShaderSource { shader: shader, src: src.as_ptr(), src_len: cstr_len(src) })
+    }
+    fn compile_shader(shader: u32) -> bool {
+        record(log, Call.CompileShader { shader: shader })
+        shader != 0u32
+    }
+    fn make_program() -> u32 {
+        record(log, Call.MakeProgram)
+        mint(log)
+    }
+    fn attach_shader(prog: u32, shader: u32) {
+        record(log, Call.AttachShader { prog: prog, shader: shader })
+    }
+    fn link_program(prog: u32) -> bool {
+        record(log, Call.LinkProgram { prog: prog })
+        prog != 0u32
+    }
+    fn use_program(prog: u32) {
+        record(log, Call.UseProgram { prog: prog })
+    }
+    fn make_buffer() -> u32 {
+        record(log, Call.MakeBuffer)
+        mint(log)
+    }
+    fn bind_buffer(kind: u32, buf: u32) {
+        record(log, Call.BindBuffer { kind: kind, buf: buf })
+    }
+    fn buffer_data_f32(kind: u32, data: [f32]) {
+        record(log, Call.BufferDataF32 { kind: kind, floats: data.len() })
+    }
+    fn buffer_data_u16(kind: u32, data: [u16]) {
+        record(log, Call.BufferDataU16 { kind: kind, ints: data.len() })
+    }
+    fn buffer_data_u32(kind: u32, data: [u32]) {
+        record(log, Call.BufferDataU32 { kind: kind, ints: data.len() })
+    }
+    fn make_vertex_array() -> u32 {
+        record(log, Call.MakeVertexArray)
+        mint(log)
+    }
+    fn bind_vertex_array(vao: u32) {
+        record(log, Call.BindVertexArray { vao: vao })
+    }
+    fn enable_attrib(index: u32) {
+        record(log, Call.EnableAttrib { index: index })
+    }
+    fn attrib_pointer(index: u32, size: u32, stride: u32, offset: u32) {
+        record(log, Call.AttribPointer { index: index, size: size, stride: stride, offset: offset })
+    }
+    fn attrib_pointer_int(index: u32, size: u32, stride: u32, offset: u32) {
+        record(log, Call.AttribPointerInt { index: index, size: size, stride: stride, offset: offset })
+    }
+    fn viewport(w: u32, h: u32) {
+        record(log, Call.Viewport { w: w, h: h })
+    }
+    fn clear(r: f32, g: f32, b: f32, a: f32) {
+        record(log, Call.Clear { r: r, g: g, b: b, a: a })
+    }
+    fn draw_elements(count: u32, kind: u32, offset: u32) {
+        record(log, Call.DrawElements { count: count, kind: kind, offset: offset })
+    }
+    fn draw_arrays(kind: u32, first: u32, count: u32) {
+        record(log, Call.DrawArrays { kind: kind, first: first, count: count })
+    }
+    fn uniform_matrix4fv(prog: u32, name: std.ffi.CStr, data: [f32]) {
+        record(log, Call.UniformMatrix4fv { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), floats: data.len() })
+    }
+    fn uniform3f(prog: u32, name: std.ffi.CStr, x: f32, y: f32, z: f32) {
+        record(log, Call.Uniform3f { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), x: x, y: y, z: z })
+    }
+    fn uniform1f(prog: u32, name: std.ffi.CStr, x: f32) {
+        record(log, Call.Uniform1f { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), x: x })
+    }
+    fn enable_depth() {
+        record(log, Call.EnableDepth)
+    }
+    fn enable_cull() {
+        record(log, Call.EnableCull)
+    }
+    fn disable_cull() {
+        record(log, Call.DisableCull)
+    }
+    fn enable_blend() {
+        record(log, Call.EnableBlend)
+    }
+    fn disable_blend() {
+        record(log, Call.DisableBlend)
+    }
+}
+
+/// Re-drive a recorded sequence: every `Call` becomes the same call again, in
+/// the same order, against whatever host is provided. Over `Record` that is a
+/// second identical recording (so a test can compare two runs); over `WebGl`
+/// it is the real host, once a browser provides it. Takes the calls by view
+/// and allocates nothing in the loop, so a whole-log replay runs under
+/// `@budget(max_heap_allocs: 0)`.
+pub fn replay(calls: [Call], target: u64) needs { Record } {
+    let stop: u64 = if target > calls.len() { calls.len() } else { target }
+    let i: u64 = 0u64
+    while i < stop {
+        match calls[i] {
+            .CreateContext { .. } => ()
+            .MakeShader { kind } => { let _ = Record.make_shader(kind) }
+            .ShaderSource { shader, .. } => Record.shader_source(shader, c"...")
+            .CompileShader { shader } => { let _ = Record.compile_shader(shader) }
+            .MakeProgram => { let _ = Record.make_program() }
+            .AttachShader { prog, shader } => Record.attach_shader(prog, shader)
+            .LinkProgram { prog } => { let _ = Record.link_program(prog) }
+            .UseProgram { prog } => Record.use_program(prog)
+            .MakeBuffer => { let _ = Record.make_buffer() }
+            .BindBuffer { kind, buf } => Record.bind_buffer(kind, buf)
+            .BufferDataF32 { kind, .. } => Record.buffer_data_f32(kind, [])
+            .BufferDataU16 { kind, .. } => Record.buffer_data_u16(kind, [])
+            .BufferDataU32 { kind, .. } => Record.buffer_data_u32(kind, [])
+            .MakeVertexArray => { let _ = Record.make_vertex_array() }
+            .BindVertexArray { vao } => Record.bind_vertex_array(vao)
+            .EnableAttrib { index } => Record.enable_attrib(index)
+            .AttribPointer { index, size, stride, offset } => Record.attrib_pointer(index, size, stride, offset)
+            .AttribPointerInt { index, size, stride, offset } => Record.attrib_pointer_int(index, size, stride, offset)
+            .Viewport { w, h } => Record.viewport(w, h)
+            .Clear { r, g, b, a } => Record.clear(r, g, b, a)
+            .DrawElements { count, kind, offset } => Record.draw_elements(count, kind, offset)
+            .DrawArrays { kind, first, count } => Record.draw_arrays(kind, first, count)
+            .UniformMatrix4fv { prog, .. } => Record.uniform_matrix4fv(prog, c"...", [])
+            .Uniform3f { prog, x, y, z } => Record.uniform3f(prog, c"...", x, y, z)
+            .Uniform1f { prog, x } => Record.uniform1f(prog, c"...", x)
+            .EnableDepth => Record.enable_depth()
+            .EnableCull => Record.enable_cull()
+            .DisableCull => Record.disable_cull()
+            .EnableBlend => Record.enable_blend()
+            .DisableBlend => Record.disable_blend()
+        }
+        i = i + 1u64
+    }
+}

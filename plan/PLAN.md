@@ -357,6 +357,72 @@ M2/M7, introspection, context loss.
 - Not in W0: `consts_tests.blood` (W0 listed it; it is a test file, so it lands
   with W1's test pass instead — no test runner coverage exists yet).
 
-**Next:** W1 — `src/record.blood` + `record_tests.blood`, and `consts_tests.blood`
-with it: the 30 calls recorded into a caller arena, one exact-sequence test per
-group, handle-edge tests.
+**W1 — done.**
+- `consts_tests.blood`: 11 tests — the 17 values one by one, the easily
+  transposed pairs (`GL_LEQUAL`/`GL_LESS`, `GL_COLOR_BUFFER_BIT`/
+  `GL_DEPTH_BUFFER_BIT`, `GL_UNSIGNED_SHORT`/`GL_UNSIGNED_INT`,
+  `GL_VERTEX_SHADER`/`GL_FRAGMENT_SHADER`, `GL_ARRAY_BUFFER`/
+  `GL_ELEMENT_ARRAY_BUFFER`), and one test that all 17 are distinct.
+- `src/record.blood`: `Call` (30 variants, one per `WebGl` member, arguments as
+  recorded scalars — a `CStr` as `(addr, len)`), `Log` (`calls()`/`clear()`/
+  `used()`/`new_with_capacity`), `service Record` (the same 30 members and
+  signatures as `WebGl`), `layer Fake(Shared<Mutex<Log>>) : Record`, and
+  `replay(calls, n)`.
+- `record_tests.blood`: 15 tests — one exact sequence per group (shader,
+  buffer, geometry, frame, uniform, state, context), draw-after-use_program,
+  0-never-minted / 0 recorded as given, unknown handle as a no-op, handle mint
+  order, `clear()`, replay-with-no-allocation (`@budget(max_heap_allocs: 0)`),
+  and two `verify.property` invariants (draw after a live `use_program`; one
+  `Call` per invocation).
+- `blood check` → `ok: check`; `blood test` → 27 picked, 27 passed; `blood lint`
+  has no findings in this package.
+
+**Corrections to the plan from writing W1 (the compiler decided these):**
+
+1. **`layer Recording(...) : WebGl` is refused.** `blood check` rejects any
+   layer over an `extern service` (`layer_service_mismatch`: "`webgl.WebGl` is
+   an `extern service`, provided by the host at run time"). Neither
+   `layer X : WebGl` nor `provide { WebGl = X }` compiles, so the record host
+   could not be a layer over the real service as §5.4 assumed. It is a second
+   `service Record` with the same 30 members, and the test body's service is
+   `Record` (`fn build_program() needs { Record }`). A consumer's scene code
+   keeps `needs { WebGl }`; the record layer is for testing, which is where
+   `needs { Record }` is written. The real `WebGl` `extern` declarations stay
+   the only ones with C symbols.
+2. **Storage is not a `mut [u8]` arena.** The arena pattern from
+   `web/state.blood` is a `[f32]` slice of numbers the host writes; it cannot
+   hold a `Vec<Call>` or `Option<Call>`. What works (and is what the tests use)
+   is a `Shared<Mutex<Log>>` handle: the caller allocates the `Mutex<Log>`,
+   shares one handle into the layer, and reads the log back through it after
+   the `provide` block. `Mutex` is `linear`, so the layer takes it by `move`
+   and the test releases it. No `std.Unsafe`, no mutable global, no arena.
+3. **`Log` is heap-backed, not an arena slice.** A fixed `[Call]` sink needs
+   either an out-of-line pointer (refused without `std.Unsafe`) or a `Vec`
+   anyway; the zero-allocation claim moved from "no arena" to the replay path:
+   `replay` over a pre-sized `Log` runs under `@budget(max_heap_allocs: 0)`
+   (asserted), while recording itself pushes into a `Vec` that grows once per
+   capacity doubling.
+4. **Not every `Call` compares by equality.** `Call` carries an address for
+   each `CStr` argument, so two records of the same call differ by pointer.
+   Tests assert the payload fields (shader id, length, floats count) and never
+   the raw address; `c"..."` literals have their own `.rodata` address.
+5. **`CStr.len` is the byte count without the NUL** (`std.ffi.CStr.len`), so
+   `c"void main(){}"` records `src_len: 13`, not 14.
+6. **`Record` cannot be the target of a natively-linked `replay`.** A test body
+   that calls `WebGl.*` through `provide { WebGl }` does not link in the VM
+   (undefined `gl_*`), so `replay` re-drives through `Record` wherever it is
+   provided — which proves the recorded values are readable and re-sends them
+   in order. Against the real host it will be the same loop once a browser
+   provides `WebGl`.
+7. **The "no handle bound after it is deleted" invariant has no subject.**
+   The 30-call surface has no `delete_buffer`/`delete_program` (they are not in
+   §3.1), so the property was dropped: there is nothing to delete. The
+   neighbouring invariants that do exist are covered instead — `0` is never
+   minted, an unknown handle is a no-op, handles are minted in call order.
+8. **The action space is thin but real.** `verify.property` gets: draw ops
+   (legal only while a `use_program` is live — the first, unconstrained
+   generator correctly falsified itself) and a per-invocation call count. A
+   wider generator would be a scene simulator, which is W2+ material.
+
+**Next:** W2 — `src/host.blood` (the JS contract doc) and a reference `host.js`
+in `blood-porto/site/static/`, with the Node table check (§7).

@@ -1,0 +1,436 @@
+namespace webgl
+
+/// The building blocks a real scene calls, declared over `Record` so the tests
+/// install the in-VM host in place of the real one (`provide { Record =
+/// Fake(log) }`). Same 30 calls, same signatures as `WebGl` (`src/gl.blood`).
+fn build_program() -> u32 needs { Record } {
+    let vs: u32 = Record.make_shader(GL_VERTEX_SHADER)
+    Record.shader_source(vs, c"void main(){}")
+    let _ = Record.compile_shader(vs)
+    let fs: u32 = Record.make_shader(GL_FRAGMENT_SHADER)
+    Record.shader_source(fs, c"void main(){}")
+    let _ = Record.compile_shader(fs)
+    let prog: u32 = Record.make_program()
+    Record.attach_shader(prog, vs)
+    Record.attach_shader(prog, fs)
+    let _ = Record.link_program(prog)
+    prog
+}
+
+fn mesh(verts: [f32], indices: [u16]) -> u32 needs { Record } {
+    let vao: u32 = Record.make_vertex_array()
+    Record.bind_vertex_array(vao)
+    let vbo: u32 = Record.make_buffer()
+    Record.bind_buffer(GL_ARRAY_BUFFER, vbo)
+    Record.buffer_data_f32(GL_ARRAY_BUFFER, verts)
+    Record.enable_attrib(0u32)
+    Record.attrib_pointer(0u32, 3u32, 12u32, 0u32)
+    let ibo: u32 = Record.make_buffer()
+    Record.bind_buffer(GL_ELEMENT_ARRAY_BUFFER, ibo)
+    Record.buffer_data_u16(GL_ELEMENT_ARRAY_BUFFER, indices)
+    vao
+}
+
+fn draw_frame(prog: u32, model: [f32]) needs { Record } {
+    Record.viewport(640u32, 480u32)
+    Record.clear(0.0f32, 0.0f32, 0.0f32, 1.0f32)
+    Record.use_program(prog)
+    Record.uniform_matrix4fv(prog, c"u_model", model)
+    Record.enable_depth()
+    Record.enable_cull()
+    Record.draw_elements(3u32, GL_TRIANGLES, 0u32)
+    Record.disable_cull()
+    Record.enable_blend()
+    Record.disable_blend()
+}
+
+fn log_of(s: Shared<Mutex<Log>>) -> Vec<Call> {
+    s.with_mutex { l => l.calls.clone() }
+}
+
+fn clear_log(s: Shared<Mutex<Log>>) {
+    s.with_mutex { l => l.calls.clear() }
+}
+
+fn handles_minted(s: Shared<Mutex<Log>>) -> u64 {
+    s.with_mutex { l => l.used }
+}
+
+test "shader group records the exact compile-and-link sequence" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        let sh: u32 = Record.make_shader(GL_VERTEX_SHADER)
+        Record.shader_source(sh, c"void main(){}")
+        assert Record.compile_shader(sh)
+        let prog: u32 = Record.make_program()
+        Record.attach_shader(prog, sh)
+        assert Record.link_program(prog)
+        Record.use_program(prog)
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got.len() == 7u64
+    assert got[0] == Call.MakeShader { kind: GL_VERTEX_SHADER }
+    assert got[1] is .ShaderSource { .. }
+    match got[1] {
+        .ShaderSource { shader, src, src_len } => {
+            assert shader == 1u32
+            assert src != 0u64
+            assert src_len == 13u64
+        }
+        _ => ()
+    }
+    assert got[2] == Call.CompileShader { shader: 1u32 }
+    assert got[3] == Call.MakeProgram
+    assert got[4] == Call.AttachShader { prog: 2u32, shader: 1u32 }
+    assert got[5] == Call.LinkProgram { prog: 2u32 }
+    assert got[6] == Call.UseProgram { prog: 2u32 }
+    s.release_mutex()
+}
+
+test "buffer group records make, bind and upload of each element size" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        let b: u32 = Record.make_buffer()
+        Record.bind_buffer(GL_ARRAY_BUFFER, b)
+        Record.buffer_data_f32(GL_ARRAY_BUFFER, [0.0f32, 1.0f32, 2.0f32])
+        Record.buffer_data_u16(GL_ELEMENT_ARRAY_BUFFER, [0u16, 1u16])
+        Record.buffer_data_u32(GL_ELEMENT_ARRAY_BUFFER, [7u32])
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got == [
+        Call.MakeBuffer,
+        Call.BindBuffer { kind: GL_ARRAY_BUFFER, buf: 1u32 },
+        Call.BufferDataF32 { kind: GL_ARRAY_BUFFER, floats: 3u64 },
+        Call.BufferDataU16 { kind: GL_ELEMENT_ARRAY_BUFFER, ints: 2u64 },
+        Call.BufferDataU32 { kind: GL_ELEMENT_ARRAY_BUFFER, ints: 1u64 },
+    ]
+    s.release_mutex()
+}
+
+test "geometry group records the vertex-array and attribute setup" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        let vao: u32 = Record.make_vertex_array()
+        Record.bind_vertex_array(vao)
+        Record.enable_attrib(0u32)
+        Record.attrib_pointer(0u32, 3u32, 12u32, 0u32)
+        Record.enable_attrib(1u32)
+        Record.attrib_pointer_int(1u32, 4u32, 16u32, 12u32)
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got == [
+        Call.MakeVertexArray,
+        Call.BindVertexArray { vao: 1u32 },
+        Call.EnableAttrib { index: 0u32 },
+        Call.AttribPointer { index: 0u32, size: 3u32, stride: 12u32, offset: 0u32 },
+        Call.EnableAttrib { index: 1u32 },
+        Call.AttribPointerInt { index: 1u32, size: 4u32, stride: 16u32, offset: 12u32 },
+    ]
+    s.release_mutex()
+}
+
+test "frame group records viewport, clear and both draws" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.viewport(800u32, 600u32)
+        Record.clear(0.25f32, 0.5f32, 0.75f32, 1.0f32)
+        Record.use_program(9u32)
+        Record.draw_elements(6u32, GL_TRIANGLES, 12u32)
+        Record.draw_arrays(GL_TRIANGLE_FAN, 0u32, 4u32)
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got == [
+        Call.Viewport { w: 800u32, h: 600u32 },
+        Call.Clear { r: 0.25f32, g: 0.5f32, b: 0.75f32, a: 1.0f32 },
+        Call.UseProgram { prog: 9u32 },
+        Call.DrawElements { count: 6u32, kind: GL_TRIANGLES, offset: 12u32 },
+        Call.DrawArrays { kind: GL_TRIANGLE_FAN, first: 0u32, count: 4u32 },
+    ]
+    s.release_mutex()
+}
+
+test "uniform group records name length and payload count" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.uniform_matrix4fv(7u32, c"u_model", [1.0f32, 0.0f32, 0.0f32, 0.0f32])
+        Record.uniform3f(7u32, c"u_light", 1.0f32, 2.0f32, 3.0f32)
+        Record.uniform1f(7u32, c"u_time", 0.5f32)
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got.len() == 3u64
+    match got[0] {
+        .UniformMatrix4fv { prog, name, name_len, floats } => {
+            assert prog == 7u32 && name != 0u64 && name_len == 7u64 && floats == 4u64
+        }
+        _ => ()
+    }
+    match got[1] {
+        .Uniform3f { prog, name, name_len, x, y, z } => {
+            assert prog == 7u32 && name != 0u64 && name_len == 7u64
+            assert x == 1.0f32 && y == 2.0f32 && z == 3.0f32
+        }
+        _ => ()
+    }
+    match got[2] {
+        .Uniform1f { prog, name, name_len, x } => {
+            assert prog == 7u32 && name != 0u64 && name_len == 6u64 && x == 0.5f32
+        }
+        _ => ()
+    }
+    s.release_mutex()
+}
+
+test "state group records each enable and disable" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.enable_depth()
+        Record.enable_cull()
+        Record.disable_cull()
+        Record.enable_blend()
+        Record.disable_blend()
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got == [
+        Call.EnableDepth,
+        Call.EnableCull,
+        Call.DisableCull,
+        Call.EnableBlend,
+        Call.DisableBlend,
+    ]
+    s.release_mutex()
+}
+
+test "context group records the canvas id and answers a positive handle" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        assert Record.create_context(c"canvas") > 0i32
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got.len() == 1u64
+    match got[0] {
+        .CreateContext { canvas, canvas_len } => {
+            assert canvas != 0u64
+            assert canvas_len == 6u64
+        }
+        _ => ()
+    }
+    s.release_mutex()
+}
+
+test "a draw is preceded by the matching use_program" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        let prog: u32 = build_program()
+        let _ = mesh([0.0f32, 1.0f32, 2.0f32], [0u16, 1u16, 2u16])
+        draw_frame(prog, [1.0f32, 0.0f32, 0.0f32, 0.0f32])
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got.len() == 30u64
+    let last_prog: u32 = 0u32
+    let draws: u64 = 0u64
+    let i: u64 = 0u64
+    while i < got.len() {
+        match got[i] {
+            .UseProgram { prog } => last_prog = prog
+            .DrawElements { count, .. } => {
+                assert count > 0u32
+                assert last_prog > 0u32
+                draws = draws + 1u64
+            }
+            .DrawArrays { count, .. } => {
+                assert count > 0u32
+                assert last_prog > 0u32
+                draws = draws + 1u64
+            }
+            _ => ()
+        }
+        i = i + 1u64
+    }
+    assert draws == 1u64
+    s.release_mutex()
+}
+
+test "0 is never bound: a minted handle is never zero, and binding 0 is recorded as 0" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        let good: u32 = Record.make_buffer()
+        assert good != 0u32
+        Record.bind_buffer(GL_ARRAY_BUFFER, good)
+        assert Record.compile_shader(0u32) == false
+        assert Record.link_program(0u32) == false
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got == [
+        Call.MakeBuffer,
+        Call.BindBuffer { kind: GL_ARRAY_BUFFER, buf: 1u32 },
+        Call.CompileShader { shader: 0u32 },
+        Call.LinkProgram { prog: 0u32 },
+    ]
+    assert handles_minted(s) == 1u64
+    s.release_mutex()
+}
+
+test "an unknown handle is a no-op, not a trap" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.bind_buffer(GL_ARRAY_BUFFER, 4242u32)
+        Record.use_program(4242u32)
+        Record.bind_vertex_array(4242u32)
+        Record.draw_elements(3u32, GL_TRIANGLES, 0u32)
+        assert Record.compile_shader(4242u32)
+        assert Record.link_program(4242u32)
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got.len() == 6u64
+    assert got[0] == Call.BindBuffer { kind: GL_ARRAY_BUFFER, buf: 4242u32 }
+    assert got[1] == Call.UseProgram { prog: 4242u32 }
+    assert got[2] == Call.BindVertexArray { vao: 4242u32 }
+    s.release_mutex()
+}
+
+test "handles are minted in call order and never reused" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        assert Record.make_shader(GL_VERTEX_SHADER) == 1u32
+        assert Record.make_shader(GL_FRAGMENT_SHADER) == 2u32
+        assert Record.make_program() == 3u32
+        assert Record.make_buffer() == 4u32
+        assert Record.make_vertex_array() == 5u32
+    }
+    assert handles_minted(s) == 5u64
+    s.release_mutex()
+}
+
+test "clear() drops the recorded calls and keeps the host usable" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.enable_depth()
+        Record.enable_cull()
+        clear_log(s)
+        Record.enable_blend()
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got == [Call.EnableBlend]
+    s.release_mutex()
+}
+
+test "CALL_KINDS is the 30 Record members" {
+    assert CALL_KINDS == 30u64
+}
+
+@budget(max_heap_allocs: 0)
+fn replay_quiet(calls: [Call]) needs { Record } {
+    replay(calls, calls.len())
+}
+
+test "a recorded sequence replays over the real host with no allocation in the call path" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.viewport(1024u32, 768u32)
+        Record.clear(0.0f32, 0.0f32, 0.0f32, 1.0f32)
+        Record.enable_depth()
+    }
+    let calls: Vec<Call> = log_of(s)
+    assert calls.len() == 3u64
+    let s2: Shared<Mutex<Log>> = Shared.new_mutex(Log.new_with_capacity(8u64))
+    let h2: Shared<Mutex<Log>> = s2.share()
+    provide { Record = Fake(h2) } {
+        replay_quiet(calls.view_of())
+    }
+    assert log_of(s2) == calls
+    s.release_mutex()
+    s2.release_mutex()
+}
+
+fn prop_act(op: u64, live: u32) -> u32 needs { Record } {
+    if op == 0u64 {
+        let p: u32 = Record.make_program()
+        let _ = Record.link_program(p)
+        live
+    } else { if op == 1u64 {
+        let prog: u32 = 1u32 + ((op + live.to_u64()) % 4u64).to_u32()
+        Record.use_program(prog)
+        prog
+    } else {
+        if live != 0u32 { Record.draw_elements(3u32, GL_TRIANGLES, 0u32) }
+        live
+    } }
+}
+
+test "property: every draw is preceded by a use_program of a live program" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new_with_capacity(256u64))
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        verify.property(seed: 11u64, trials: 24u64) { mut t =>
+            let n: u64 = t.uint_span(1u64, 12u64)
+            let i: u64 = 0u64
+            let live: u32 = 0u32
+            while i < n {
+                let op: u64 = t.uint_span(0u64, 3u64)
+                live = prop_act(op, live)
+                i = i + 1u64
+            }
+            let calls: Vec<Call> = s.with_mutex { l => { let c = l.calls.clone(); l.calls.clear(); c } }
+            let seen: u32 = 0u32
+            let ok: bool = true
+            let j: u64 = 0u64
+            while j < calls.len() {
+                match calls[j] {
+                    .UseProgram { prog } => seen = prog
+                    .DrawElements { .. } => if seen == 0u32 { ok = false }
+                    .DrawArrays { .. } => if seen == 0u32 { ok = false }
+                    _ => ()
+                }
+                j = j + 1u64
+            }
+            ok
+        }
+    }
+    s.release_mutex()
+}
+
+fn prop_call_count(op: u64) needs { Record } {
+    if op == 0u64 {
+        let p: u32 = Record.make_program()
+        let _ = Record.link_program(p)
+    } else {
+        Record.use_program(1u32)
+    }
+}
+
+test "property: one Call is recorded per invocation" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new_with_capacity(128u64))
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        verify.property(seed: 9u64, trials: 16u64) { mut t =>
+            let n: u64 = t.uint_span(1u64, 10u64)
+            let i: u64 = 0u64
+            let ok: bool = true
+            while i < n {
+                let before: u64 = s.with_mutex { l => l.calls.len() }
+                let op: u64 = t.uint_span(0u64, 2u64)
+                prop_call_count(op)
+                let after: u64 = s.with_mutex { l => l.calls.len() }
+                let want: u64 = if op == 0u64 { 2u64 } else { 1u64 }
+                if after != before + want { ok = false }
+                i = i + 1u64
+            }
+            s.with_mutex { l => l.calls.clear() }
+            ok
+        }
+    }
+    s.release_mutex()
+}

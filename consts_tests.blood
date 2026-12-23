@@ -1,0 +1,76 @@
+namespace webgl
+
+test "GL_TRIANGLES and GL_TRIANGLE_FAN are the two triangle modes" {
+    assert GL_TRIANGLES == 4u32
+    assert GL_TRIANGLE_FAN == 6u32
+}
+
+test "GL_UNSIGNED_SHORT and GL_UNSIGNED_INT differ by 2" {
+    assert GL_UNSIGNED_SHORT == 5123u32
+    assert GL_UNSIGNED_INT == 5125u32
+    assert GL_UNSIGNED_INT != GL_UNSIGNED_SHORT
+    assert GL_UNSIGNED_INT - GL_UNSIGNED_SHORT == 2u32
+}
+
+test "GL_ARRAY_BUFFER and GL_ELEMENT_ARRAY_BUFFER differ by 1" {
+    assert GL_ARRAY_BUFFER == 34962u32
+    assert GL_ELEMENT_ARRAY_BUFFER == 34963u32
+    assert GL_ELEMENT_ARRAY_BUFFER - GL_ARRAY_BUFFER == 1u32
+}
+
+test "GL_STATIC_DRAW is in the 35xxx band, not an enum of a shader or buffer" {
+    assert GL_STATIC_DRAW == 35044u32
+}
+
+test "GL_FLOAT is 5126" {
+    assert GL_FLOAT == 5126u32
+}
+
+test "GL_VERTEX_SHADER and GL_FRAGMENT_SHADER are not transposed" {
+    assert GL_VERTEX_SHADER == 35633u32
+    assert GL_FRAGMENT_SHADER == 35632u32
+    assert GL_VERTEX_SHADER - GL_FRAGMENT_SHADER == 1u32
+}
+
+test "GL_COLOR_BUFFER_BIT and GL_DEPTH_BUFFER_BIT are not transposed" {
+    assert GL_COLOR_BUFFER_BIT == 16384u32
+    assert GL_DEPTH_BUFFER_BIT == 256u32
+    assert GL_COLOR_BUFFER_BIT != GL_DEPTH_BUFFER_BIT
+}
+
+test "GL_DEPTH_TEST is 2929, in the state-enable band" {
+    assert GL_DEPTH_TEST == 2929u32
+}
+
+test "GL_LEQUAL and GL_LESS are not transposed" {
+    assert GL_LEQUAL == 515u32
+    assert GL_LESS == 513u32
+    assert GL_LEQUAL != GL_LESS
+    assert GL_LEQUAL - GL_LESS == 2u32
+}
+
+test "GL_CULL_FACE and GL_BACK" {
+    assert GL_CULL_FACE == 2884u32
+    assert GL_BACK == 1029u32
+    assert GL_CULL_FACE != GL_BACK
+}
+
+test "every constant is a u32 and no two are equal" {
+    let all: [u32] = [
+        GL_TRIANGLES, GL_TRIANGLE_FAN, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT,
+        GL_ARRAY_BUFFER, GL_ELEMENT_ARRAY_BUFFER, GL_STATIC_DRAW, GL_FLOAT,
+        GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_COLOR_BUFFER_BIT,
+        GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_LEQUAL, GL_CULL_FACE, GL_BACK,
+        GL_LESS,
+    ]
+    assert all.len() == 17u64
+    let i: u64 = 0u64
+    while i < all.len() {
+        let j: u64 = i + 1u64
+        while j < all.len() {
+            assert all[i] != all[j]
+            j = j + 1u64
+        }
+        i = i + 1u64
+    }
+}
