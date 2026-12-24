@@ -482,9 +482,34 @@ M2/M7, introspection, context loss.
   match gl.blood one-to-one; contract rules hold`;
   `blood-porto/tools/host-table-check.mjs` → `ok porto-host-table: 30 imports
   match web/gl.blood one-to-one`; `node --check` on both porto JS files.
-- Outstanding: the headless-Chrome render gate (§8 W2) runs in WSL
-  (`blood-porto/tools/run_local.sh serve`) and has not been run in this session.
+- The headless-Chrome render gate now exists as `blood-porto/tools/verify-render.mjs`:
+  boots the page over CDP, waits for the wasm island, clicks the CTA, samples
+  the frame call sequence (`clear` + `drawArrays` + `drawElements` + 2
+  `useProgram` per frame), screenshots to `tools/render-gate.png` and fails on
+  any console error. It passed on the pre-package wasm and again after the
+  W3 migration.
+- The second counter is gone from `site/static/app.js` (`nextId` and the four
+  page `Map`s deleted; `compileProgram`/`uploadGround`/`uploadCharacter` call
+  the host's `mint`).
 
-**Next:** W3 — tag `v0.1.0`, `blood-porto/web/package.blood` depends on this
-package and `web/gl.blood` + `web/gl_consts.blood` are deleted, README
-"What's covered" verified against the release, three awesome-list PRs.
+**W3 — done.**
+- Published: <https://github.com/yusakman/blood-webgl>, tag `v0.1.0`, GitHub
+  release `v0.1.0`, topics `blood`, `blood-lang`, `webgl2`, `graphics`.
+- `blood-porto/web/package.blood` now depends on
+  `Dep { name: "webgl", source: .Git { url: "https://github.com/yusakman/blood-webgl", tag: "v0.1.0" } }`.
+  `web/gl.blood` and `web/gl_consts.blood` are deleted; `web/frame.blood` and
+  `web/main.blood` call `webgl.WebGl.*` and `webgl.GL_*`.
+- `blood-porto/tools/host-table-check.mjs` reads the dependency's
+  `src/gl.blood` (sibling checkout, or `$WEBGL_GL`).
+- `blood-porto/tools/run_local.sh` syncs the sibling `blood-webgl` into the
+  workspace as a `.Path` dep; the porto web package builds and its 3 site tests
+  pass.
+- Verified: `node tools/host-table-check.mjs` → `ok host-table`; porto table
+  check → `ok porto-host-table`; `node tools/verify-movement.mjs` → `PASS`;
+  `node tools/verify-render.mjs` → `ok render-gate` (100+ frames, screenshot);
+  wasm 19.5 KB, exports unchanged.
+- README "What's covered" read against the release: 30 calls, 17 constants,
+  27 tests, matching `src/gl.blood` / `src/consts.blood` counts.
+
+**Next:** the three awesome-list PRs (below), then the §3.2 gap list driven by
+the next consumer need (UBOs for M4 skinning).
