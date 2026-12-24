@@ -46,7 +46,8 @@ fn draw_scene() needs { webgl.WebGl } {
 | Uniforms | `uniform_matrix4fv`, `uniform3f`, `uniform1f` |
 | State | `enable_depth`, `enable_cull`, `disable_cull`, `enable_blend`, `disable_blend` |
 
-That is the **whole** surface of v0.1, on purpose — see "Why it stops here".
+That is the **whole** surface of v0.1 — 30 calls and 17 constants
+(`src/consts.blood`), on purpose — see "Why it stops here".
 
 ## Why it stops here
 
@@ -91,7 +92,8 @@ refuses to install a layer over an `extern service`.
 ## Conventions
 
 - Handles are `u32` ids minted by the host; `0` means failed or none and is
-  never bound.
+  never bound. One counter per page: a consumer that creates GL objects from
+  JS registers them with the host's `mint(kind, object)`, so ids never collide.
 - Data crosses as `[f32]` / `[u32]` / `[u16]` slices `(ptr, len)`; strings are
   `std.ffi.CStr`.
 - The host rebuilds its typed-array views from `memory.buffer` on every call,

@@ -1,25 +1,27 @@
 # Changelog
 
-## 0.1.0 (unreleased, W0–W2)
+## 0.1.0 — 2026-12-24
 
-Not a release yet. What exists:
+First release: the WebGL2 binding subset a Blood 3D scene uses, a checked
+constant table, and a host contract that can be tested without a browser.
 
-- `gl`: `extern service WebGl` with the 30 WebGL2 calls `blood-porto` uses, symbols
-  unchanged from that package (`gl_create_context` … `gl_disable_blend`).
-- `consts`: 17 `GL_*` constants. `blood-porto` ships 15 of them; the two added
+- `gl`: `extern service WebGl` with the 30 WebGL2 calls `blood-porto` uses,
+  symbols unchanged from that package (`gl_create_context` … `gl_disable_blend`).
+- `consts`: 17 `GL_*` constants. `blood-porto` shipped 15 of them; the two added
   here are `GL_UNSIGNED_INT` and `GL_STATIC_DRAW`, which the 30 calls' arguments
   imply.
 - `record`: `Call` (30 variants), `Log`, `service Record` (the same 30 members
   as `WebGl`), `layer Fake`, `replay` — the in-VM host the tests install.
 - `host`: the JS host contract — handles, fresh views on `memory.grow`,
   NUL-terminated UTF-8 strings, one error path (`CheckLog`/`CheckKind` +
-  the in-VM `LogErrors`).
+  the in-VM `LogErrors`), and the one-counter rule (`mint(kind, object)`).
 - `host.js`: the reference JavaScript host (`createHost(gl, memory, { onError
-  })`) implementing the 30 `gl_*` imports.
+  })`, also returning `mint(kind, object)`) implementing the 30 `gl_*` imports.
 - `tools/host-table-check.mjs`: asserts `src/gl.blood` ↔ `host.js` one-to-one
-  and drives the table against a stub context for the handle and view rules.
-
-Still to come before a release (W3, `plan/PLAN.md` §8): tag `v0.1.0`,
-`blood-porto/web/package.blood` depending on this package with its
-`gl.blood` + `gl_consts.blood` deleted, and the three awesome-list PRs.
-
+  and drives the table against a stub context for the handle, unbind,
+  `memory.grow` view, single-log and page-mint rules.
+- Tests: 27 across `consts_tests.blood` (11) and `record_tests.blood` (16),
+  including two `verify.property` invariants. `blood check` clean.
+- Consumed by `blood-porto`: its `web/gl.blood` and `web/gl_consts.blood` are
+  deleted in favour of this package, and its page verifies the binding in
+  headless Chrome (`tools/verify-render.mjs`).

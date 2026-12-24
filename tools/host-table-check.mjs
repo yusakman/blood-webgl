@@ -175,6 +175,23 @@ function checkContract() {
   st.linkOk = false;
   if (e.gl_link_program(p) !== 0) throw new Error("failed link did not return 0");
   if (errors.length !== 1 || errors[0][0] !== "program") throw new Error(`link error not logged once: ${JSON.stringify(errors)}`);
+
+  // A page-created object registered through the exported mint shares the
+  // host's counter: its id is never one the host already handed out, and the
+  // host can bind it.
+  const pageVao = { page: true };
+  const pageId = host.mint("vao", pageVao);
+  if (!(pageId > v)) throw new Error(`page mint did not advance the host counter: ${pageId} <= ${v}`);
+  const nextShader = e.gl_make_shader(35633);
+  if (nextShader <= pageId) throw new Error(`host reused a page-minted id: ${nextShader} <= ${pageId}`);
+  calls.length = 0;
+  e.gl_bind_vertex_array(pageId);
+  if (calls[0][0] !== "bindVertexArray" || calls[0][1] !== pageVao) {
+    throw new Error(`page-minted handle did not bind: ${JSON.stringify(calls[0])}`);
+  }
+  let threw = false;
+  try { host.mint("texture", {}); } catch { threw = true; }
+  if (!threw) throw new Error("mint accepted an unknown kind");
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

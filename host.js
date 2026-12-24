@@ -27,10 +27,12 @@ export function createHost(gl, memory, options = {}) {
   const onError = options.onError || ((kind, message) => console.error(`[webgl] ${kind} failed: ${message}`));
 
   let nextId = 1;
-  const shaders = new Map();
-  const programs = new Map();
-  const buffers = new Map();
-  const vaos = new Map();
+  const tables = {
+    shader: new Map(),
+    program: new Map(),
+    buffer: new Map(),
+    vao: new Map(),
+  };
 
   // Fresh views on every call: memory.grow detaches any cached view. The
   // memory source is whatever the caller passed: a WebAssembly.Memory, a
@@ -53,7 +55,9 @@ export function createHost(gl, memory, options = {}) {
     return decoder.decode(bytes.subarray(0, end));
   }
 
-  function mint(table, object) {
+  function mint(kind, object) {
+    const table = tables[kind];
+    if (!table) throw new Error(`unknown handle kind: ${kind}`);
     const id = nextId++;
     table.set(id, object);
     return id;
@@ -65,14 +69,14 @@ export function createHost(gl, memory, options = {}) {
     },
     gl_make_shader(kind) {
       const s = gl.createShader(kind >>> 0);
-      return s ? mint(shaders, s) : 0;
+      return s ? mint("shader", s) : 0;
     },
     gl_shader_source(shader, srcPtr) {
-      const s = shaders.get(shader >>> 0);
+      const s = tables.shader.get(shader >>> 0);
       if (s) gl.shaderSource(s, readCStr(srcPtr));
     },
     gl_compile_shader(shader) {
-      const s = shaders.get(shader >>> 0);
+      const s = tables.shader.get(shader >>> 0);
       if (!s) return 0;
       gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
@@ -83,15 +87,15 @@ export function createHost(gl, memory, options = {}) {
     },
     gl_make_program() {
       const p = gl.createProgram();
-      return p ? mint(programs, p) : 0;
+      return p ? mint("program", p) : 0;
     },
     gl_attach_shader(prog, shader) {
-      const p = programs.get(prog >>> 0);
-      const s = shaders.get(shader >>> 0);
+      const p = tables.program.get(prog >>> 0);
+      const s = tables.shader.get(shader >>> 0);
       if (p && s) gl.attachShader(p, s);
     },
     gl_link_program(prog) {
-      const p = programs.get(prog >>> 0);
+      const p = tables.program.get(prog >>> 0);
       if (!p) return 0;
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
@@ -101,15 +105,15 @@ export function createHost(gl, memory, options = {}) {
       return 1;
     },
     gl_use_program(prog) {
-      const p = programs.get(prog >>> 0) || null;
+      const p = tables.program.get(prog >>> 0) || null;
       gl.useProgram(p);
     },
     gl_make_buffer() {
       const b = gl.createBuffer();
-      return b ? mint(buffers, b) : 0;
+      return b ? mint("buffer", b) : 0;
     },
     gl_bind_buffer(kind, buffer) {
-      gl.bindBuffer(kind >>> 0, buffers.get(buffer >>> 0) || null);
+      gl.bindBuffer(kind >>> 0, tables.buffer.get(buffer >>> 0) || null);
     },
     gl_buffer_data_f32(kind, ptr, len) {
       const data = view(Float32Array, ptr, len);
@@ -125,10 +129,10 @@ export function createHost(gl, memory, options = {}) {
     },
     gl_make_vertex_array() {
       const v = gl.createVertexArray();
-      return v ? mint(vaos, v) : 0;
+      return v ? mint("vao", v) : 0;
     },
     gl_bind_vertex_array(vao) {
-      gl.bindVertexArray(vaos.get(vao >>> 0) || null);
+      gl.bindVertexArray(tables.vao.get(vao >>> 0) || null);
     },
     gl_enable_attrib(index) {
       gl.enableVertexAttribArray(index >>> 0);
@@ -153,18 +157,18 @@ export function createHost(gl, memory, options = {}) {
       gl.drawArrays(kind >>> 0, first >>> 0, count >>> 0);
     },
     gl_uniform_matrix4fv(prog, namePtr, ptr, len) {
-      const p = programs.get(prog >>> 0);
+      const p = tables.program.get(prog >>> 0);
       if (!p) return;
       const data = view(Float32Array, ptr, len);
       gl.uniformMatrix4fv(gl.getUniformLocation(p, readCStr(namePtr)), false, data);
     },
     gl_uniform_3f(prog, namePtr, x, y, z) {
-      const p = programs.get(prog >>> 0);
+      const p = tables.program.get(prog >>> 0);
       if (!p) return;
       gl.uniform3f(gl.getUniformLocation(p, readCStr(namePtr)), x, y, z);
     },
     gl_uniform_1f(prog, namePtr, x) {
-      const p = programs.get(prog >>> 0);
+      const p = tables.program.get(prog >>> 0);
       if (!p) return;
       gl.uniform1f(gl.getUniformLocation(p, readCStr(namePtr)), x);
     },
@@ -186,5 +190,11 @@ export function createHost(gl, memory, options = {}) {
     },
   };
 
-  return { env };
+  return {
+    env,
+    // One handle counter per page: a consumer that creates GL objects from JS
+    // (shader compile, mesh upload) registers them here so ids never collide
+    // with the host's. `kind` is "shader" | "program" | "buffer" | "vao".
+    mint,
+  };
 }

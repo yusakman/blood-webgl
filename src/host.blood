@@ -31,6 +31,11 @@ namespace webgl
 /// WebGL defines: `bind_buffer`, `bind_vertex_array` and `use_program` with `0`
 /// pass `null` and unbind.
 ///
+/// The counter belongs to the page, not to the import table. A consumer that
+/// creates GL objects from JavaScript (shader compile, mesh upload) registers
+/// them through `host.mint(kind, object)` — `createHost` returns it — so a
+/// second counter on the same tables cannot mint an id twice.
+///
 /// ## Data crossing
 ///
 /// Slice arguments (`[f32]`, `[u16]`, `[u32]`) arrive as `(ptr, len)` in the

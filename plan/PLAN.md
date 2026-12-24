@@ -457,8 +457,12 @@ M2/M7, introspection, context loss.
    (`compileProgram`, `uploadGround`, `uploadCharacter`) and passes them into
    wasm; `host.js` mints ids only for calls that cross the boundary. Two
    counters (the host's and the page's) can collide on the same `Map`. This is
-   recorded but not fixed in W2: the page helpers take the host's `mint()`
-   when it is exported, which is a porto refactor, not a contract change.
+   recorded in W2 and closed in the W2 gap pass: `createHost` now returns
+   `mint(kind, object)` from the one counter and `blood-porto/site/static/app.js`
+   registers its own program/VAO/buffer objects through it (`nextId` and the
+   four page `Map`s are gone). `tools/host-table-check.mjs` asserts a
+   page-minted id is above every host-minted one, is bindable by the host,
+   and that an unknown kind is refused.
 2. **`create_host` returns 1 in the reference host** (a context is given to
    `createHost`), while the old `app.js` returned `0`. No Blood code reads the
    return.
@@ -469,6 +473,17 @@ M2/M7, introspection, context loss.
 4. **`CheckLog.message` cannot be `Copy`** (Blood refuses `Copy` on `str`), so
    `LogErrors.entries()` clones the vector rather than viewing it, and
    `LogErrors.push` takes `move kind`.
+
+**W2 gap pass (done, before W3).**
+- Handle counter unified: the second counter in `blood-porto/site/static/app.js`
+  is deleted in favour of the host's exported `mint()`; both copies of `host.js`
+  are identical again and both table checks pass.
+- Verified here: `node tools/host-table-check.mjs` → `ok host-table: 30 imports
+  match gl.blood one-to-one; contract rules hold`;
+  `blood-porto/tools/host-table-check.mjs` → `ok porto-host-table: 30 imports
+  match web/gl.blood one-to-one`; `node --check` on both porto JS files.
+- Outstanding: the headless-Chrome render gate (§8 W2) runs in WSL
+  (`blood-porto/tools/run_local.sh serve`) and has not been run in this session.
 
 **Next:** W3 — tag `v0.1.0`, `blood-porto/web/package.blood` depends on this
 package and `web/gl.blood` + `web/gl_consts.blood` are deleted, README
