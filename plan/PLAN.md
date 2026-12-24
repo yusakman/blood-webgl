@@ -424,5 +424,52 @@ M2/M7, introspection, context loss.
    generator correctly falsified itself) and a per-invocation call count. A
    wider generator would be a scene simulator, which is W2+ material.
 
-**Next:** W2 — `src/host.blood` (the JS contract doc) and a reference `host.js`
-in `blood-porto/site/static/`, with the Node table check (§7).
+**W2 — done.**
+- `src/host.blood`: the JS host contract as prose — import table (one-to-one
+  with `gl.blood`), handles (`u32` ids, 0 = failed or none, 0 binds unbind,
+  unknown ids no-op), data crossing (fresh typed-array view per call, never
+  cache `memory.buffer`), `CStr` UTF-8, and a single error path. Ships
+  `CheckLog`/`CheckKind` + `LogErrors` (the in-VM shape of the log contract:
+  one entry per failed compile/link, not one per import).
+- `host.js`: the reference JS host — `createHost(gl, memory, { onError })`
+  builds the `env` table for the 30 `gl_*` imports. `memory` is read fresh on
+  every call, so `memory.grow` cannot leave a stale view.
+- `tools/host-table-check.mjs`: parses `src/gl.blood` symbols and `host.js`
+  keys, asserts the one-to-one match, then drives the table against a stub
+  WebGL context to check the handle, unbind, view-freshness (grown buffer),
+  and single-log paths. `node tools/host-table-check.mjs` → `ok host-table: 30
+  imports match gl.blood one-to-one; contract rules hold`.
+- `blood-porto/site/static/host.js` is the reference host copied in;
+  `app.js` now imports `createHost` from it instead of its own 30-import table
+  (its own shader-compile and mesh-upload helpers stay: they mint their own
+  handles through `nextId`). The 30-import map lives in one place.
+- `blood-porto/site/main.blood`: the script tag is now `type="module"`
+  (needed for the `import` in `app.js`).
+- `blood-porto/tools/host-table-check.mjs` asserts `web/gl.blood` ↔
+  `site/static/host.js` one-to-one and that `app.js` does not redeclare any
+  `gl_*` import: `ok porto-host-table: 30 imports match web/gl.blood
+  one-to-one`.
+
+**Corrections to the plan from writing W2:**
+
+1. **A host does not own every handle in the consumer.** `blood-porto` mints
+   program/buffer/vao ids in JS for its shader-compile and mesh-upload paths
+   (`compileProgram`, `uploadGround`, `uploadCharacter`) and passes them into
+   wasm; `host.js` mints ids only for calls that cross the boundary. Two
+   counters (the host's and the page's) can collide on the same `Map`. This is
+   recorded but not fixed in W2: the page helpers take the host's `mint()`
+   when it is exported, which is a porto refactor, not a contract change.
+2. **`create_host` returns 1 in the reference host** (a context is given to
+   `createHost`), while the old `app.js` returned `0`. No Blood code reads the
+   return.
+3. **The `gl_attrib_pointer_int` import in the old `app.js` was a copy of the
+   float path** (`gl.vertexAttribPointer(..., gl.FLOAT, ...)`); the reference
+   host uses `vertexAttribIPointer(..., gl.UNSIGNED_INT, ...)`. No porto shader
+   uses an integer attribute, so nothing changes visually today.
+4. **`CheckLog.message` cannot be `Copy`** (Blood refuses `Copy` on `str`), so
+   `LogErrors.entries()` clones the vector rather than viewing it, and
+   `LogErrors.push` takes `move kind`.
+
+**Next:** W3 — tag `v0.1.0`, `blood-porto/web/package.blood` depends on this
+package and `web/gl.blood` + `web/gl_consts.blood` are deleted, README
+"What's covered" verified against the release, three awesome-list PRs.

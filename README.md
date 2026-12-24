@@ -56,6 +56,7 @@ surface that cannot be tested without a browser. This release does the two
 things that are hard and that every later layer needs:
 
 - **a controlled boundary** between Blood and the JavaScript host (§`src/host.blood`),
+  with the reference host in `host.js` (`createHost(gl, memory, { onError })`),
 - **a checked constant table** instead of guessed decimal numbers.
 
 Functions are added when a real consumer calls for them, under the rule in
@@ -69,12 +70,16 @@ chain, introspection, context loss.
 blood check
 blood lint
 blood test
+node tools/host-table-check.mjs
 ```
 
 The point of the record host is that the binding layer is exercised without a
 browser: an exact call sequence — every draw preceded by its `use_program`, no
 zero handle minted, an unknown handle a no-op rather than a trap — is a test
-failure, not a rendering artifact someone notices later.
+failure, not a rendering artifact someone notices later. `host-table-check.mjs`
+does the same for the JS half: `src/gl.blood` and `host.js` must match
+one-to-one, and a stub context checks the handle, unbind, `memory.grow` view,
+and single-log rules in `Node`.
 
 `consts_tests.blood` checks the 17 enum values (especially the
 easily-transposed pairs), `record_tests.blood` checks one exact call sequence

@@ -1,0 +1,106 @@
+namespace webgl
+
+/// The JavaScript half of the binding, documented as a contract and paired with
+/// a reference implementation (`host.js` at the package root).
+///
+/// `WebGl` (`src/gl.blood`) declares 30 `extern service` members, each bound to
+/// a `gl_*` import. This file is where the rules that a host must satisfy live;
+/// it deliberately holds no `extern` of its own, because the host is
+/// JavaScript, not a linked symbol. A consumer's `package.blood` declares the
+/// symbols (`ffi: Ffi { symbols: ["gl_*"], common: Link { ld_flags:
+/// ["--allow-undefined"] } }`) and the host supplies the import table.
+///
+/// ## Import table
+///
+/// Every `gl_*` symbol in `src/gl.blood` must be a function in the host import
+/// table under `env`, and every `env` key must be one of them. A missing import
+/// fails the wasm instantiation; an extra one means this package and the host
+/// drifted. `tools/host-table-check.mjs` enforces the one-to-one match over
+/// `host.js`, and `blood-porto/tools/host-table-check.mjs` does the same for
+/// the consumer's table.
+///
+/// ## Handles
+///
+/// A handle is a `u32` id minted by the host, never a `WebGL*` object: Blood
+/// cannot hold a JS reference. `0` means "failed or none". Ids start at 1 and
+/// are never reused. The host keeps one table per kind (`shaders`, `programs`,
+/// `buffers`, `vaos`, later textures and framebuffers) and mints ids from one
+/// counter, so an id is unique across every kind. `0` and an unknown handle
+/// are a no-op for calls that return `unit`, and `0`/`false` for calls that
+/// return a handle or a `bool`; never a trap. The bind calls are the exception
+/// WebGL defines: `bind_buffer`, `bind_vertex_array` and `use_program` with `0`
+/// pass `null` and unbind.
+///
+/// ## Data crossing
+///
+/// Slice arguments (`[f32]`, `[u16]`, `[u32]`) arrive as `(ptr, len)` in the
+/// wasm linear memory. The host wraps `(ptr, len)` in a typed-array view over
+/// `memory.buffer` — `Float32Array`, `Uint16Array`, `Uint32Array` — and hands
+/// it to `gl.bufferData` or `gl.uniform*`. It does not copy the data first.
+///
+/// ## Views are never cached
+///
+/// `memory.grow` detaches every typed-array view over the old buffer. A host
+/// must read `memory().buffer` fresh on every call that touches a slice or a
+/// `CStr` — never hold a view, never hold `memory.buffer` itself. This is the
+/// one rule a future host must not break; no Node test can catch it, which is
+/// why W2's gate is a headless-Chrome render.
+///
+/// ## Strings
+///
+/// Strings cross as `std.ffi.CStr`: a `(ptr)` to NUL-terminated bytes. The
+/// host reads up to the first NUL byte and decodes UTF-8
+/// (`TextDecoder`). Static shader sources are `c"..."` literals and live in the
+/// wasm module's `.rodata`.
+///
+/// ## Errors
+///
+/// The host returns `0`/`false` for a failed compile or link and logs the GL
+/// info log through one path — a `CheckLog` record — rather than a
+/// `console.error` inside each import. `Collect` is the in-VM shape of that
+/// path: tests install it where the browser installs `CheckLog`, so the log
+/// contract is exercisable without a browser. A production host may also write
+/// the message; the record itself is the contract.
+pub struct CheckLog {
+    /// The kind of check that failed; a shader compile or a program link.
+    pub kind: CheckKind
+    /// The GL info log, as decoded text.
+    pub message: str
+}
+
+/// Which check produced a `CheckLog`.
+@derive(Copy)
+pub enum CheckKind {
+    ShaderCompile
+    ProgramLink
+}
+
+/// The in-VM stand-in for the JS `host_log` path: a `CheckLog` per failed
+/// check, recorded instead of printed.
+pub struct LogErrors {
+    entries: Vec<CheckLog>
+}
+
+pub fn LogErrors.new() -> LogErrors {
+    LogErrors { entries: Vec.new() }
+}
+
+pub fn LogErrors.entries(entries: LogErrors) -> Vec<CheckLog> {
+    entries.entries.clone()
+}
+
+/// No failures recorded.
+pub fn LogErrors.is_clean(entries: LogErrors) -> bool {
+    entries.entries.is_empty()
+}
+
+/// How many failed checks the host has logged.
+pub fn LogErrors.count(entries: LogErrors) -> u64 {
+    entries.entries.len()
+}
+
+/// Record one failed compile or link. The host calls this once per failed
+/// check — never one call per import.
+pub fn LogErrors.push(mut entries: LogErrors, move kind: CheckKind, message: str) {
+    entries.entries.push(CheckLog { kind: kind, message: message.clone() })
+}
