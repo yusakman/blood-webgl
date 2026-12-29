@@ -28,17 +28,24 @@ pub enum Call {
     DrawElements { count: u32, kind: u32, offset: u32 }
     DrawArrays { kind: u32, first: u32, count: u32 }
     UniformMatrix4fv { prog: u32, name: u64, name_len: u64, floats: u64 }
+    Uniform4f { prog: u32, name: u64, name_len: u64, x: f32, y: f32, z: f32, w: f32 }
     Uniform3f { prog: u32, name: u64, name_len: u64, x: f32, y: f32, z: f32 }
+    Uniform2f { prog: u32, name: u64, name_len: u64, x: f32, y: f32 }
     Uniform1f { prog: u32, name: u64, name_len: u64, x: f32 }
+    Uniform1i { prog: u32, name: u64, name_len: u64, x: i32 }
+    ActiveTexture { unit: u32 }
+    BindTexture { target: u32, texture: u32 }
     EnableDepth
     EnableCull
     DisableCull
     EnableBlend
     DisableBlend
+    BlendFunc { src: u32, dst: u32 }
+    DepthMask { flag: bool }
 }
 
-/// All 30 `Call` variants — the action space of a record/replay test.
-pub const CALL_KINDS: u64 = 30u64
+/// All 38 `Call` variants — the action space of a record/replay test.
+pub const CALL_KINDS: u64 = 38u64
 
 /// The record host's shape, in the same order and with the same signatures as
 /// `WebGl` (`src/gl.blood`).
@@ -72,13 +79,20 @@ service Record {
     fn draw_elements(count: u32, kind: u32, offset: u32)
     fn draw_arrays(kind: u32, first: u32, count: u32)
     fn uniform_matrix4fv(prog: u32, name: std.ffi.CStr, data: [f32])
+    fn uniform4f(prog: u32, name: std.ffi.CStr, x: f32, y: f32, z: f32, w: f32)
     fn uniform3f(prog: u32, name: std.ffi.CStr, x: f32, y: f32, z: f32)
+    fn uniform2f(prog: u32, name: std.ffi.CStr, x: f32, y: f32)
     fn uniform1f(prog: u32, name: std.ffi.CStr, x: f32)
+    fn uniform1i(prog: u32, name: std.ffi.CStr, x: i32)
+    fn active_texture(unit: u32)
+    fn bind_texture(target: u32, texture: u32)
     fn enable_depth()
     fn enable_cull()
     fn disable_cull()
     fn enable_blend()
     fn disable_blend()
+    fn blend_func(src: u32, dst: u32)
+    fn depth_mask(flag: bool)
 }
 
 /// The state the record host records into: one `Call` per invocation, in
@@ -217,11 +231,26 @@ layer Fake(move log: Shared<Mutex<Log>>) : Record {
     fn uniform_matrix4fv(prog: u32, name: std.ffi.CStr, data: [f32]) {
         record(log, Call.UniformMatrix4fv { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), floats: data.len() })
     }
+    fn uniform4f(prog: u32, name: std.ffi.CStr, x: f32, y: f32, z: f32, w: f32) {
+        record(log, Call.Uniform4f { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), x: x, y: y, z: z, w: w })
+    }
     fn uniform3f(prog: u32, name: std.ffi.CStr, x: f32, y: f32, z: f32) {
         record(log, Call.Uniform3f { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), x: x, y: y, z: z })
     }
+    fn uniform2f(prog: u32, name: std.ffi.CStr, x: f32, y: f32) {
+        record(log, Call.Uniform2f { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), x: x, y: y })
+    }
     fn uniform1f(prog: u32, name: std.ffi.CStr, x: f32) {
         record(log, Call.Uniform1f { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), x: x })
+    }
+    fn uniform1i(prog: u32, name: std.ffi.CStr, x: i32) {
+        record(log, Call.Uniform1i { prog: prog, name: name.as_ptr(), name_len: cstr_len(name), x: x })
+    }
+    fn active_texture(unit: u32) {
+        record(log, Call.ActiveTexture { unit: unit })
+    }
+    fn bind_texture(target: u32, texture: u32) {
+        record(log, Call.BindTexture { target: target, texture: texture })
     }
     fn enable_depth() {
         record(log, Call.EnableDepth)
@@ -237,6 +266,12 @@ layer Fake(move log: Shared<Mutex<Log>>) : Record {
     }
     fn disable_blend() {
         record(log, Call.DisableBlend)
+    }
+    fn blend_func(src: u32, dst: u32) {
+        record(log, Call.BlendFunc { src: src, dst: dst })
+    }
+    fn depth_mask(flag: bool) {
+        record(log, Call.DepthMask { flag: flag })
     }
 }
 
@@ -274,13 +309,20 @@ pub fn replay(calls: [Call], target: u64) needs { Record } {
             .DrawElements { count, kind, offset } => Record.draw_elements(count, kind, offset)
             .DrawArrays { kind, first, count } => Record.draw_arrays(kind, first, count)
             .UniformMatrix4fv { prog, .. } => Record.uniform_matrix4fv(prog, c"...", [])
+            .Uniform4f { prog, x, y, z, w } => Record.uniform4f(prog, c"...", x, y, z, w)
             .Uniform3f { prog, x, y, z } => Record.uniform3f(prog, c"...", x, y, z)
+            .Uniform2f { prog, x, y } => Record.uniform2f(prog, c"...", x, y)
             .Uniform1f { prog, x } => Record.uniform1f(prog, c"...", x)
+            .Uniform1i { prog, x } => Record.uniform1i(prog, c"...", x)
+            .ActiveTexture { unit } => Record.active_texture(unit)
+            .BindTexture { target: kind, texture } => Record.bind_texture(kind, texture)
             .EnableDepth => Record.enable_depth()
             .EnableCull => Record.enable_cull()
             .DisableCull => Record.disable_cull()
             .EnableBlend => Record.enable_blend()
             .DisableBlend => Record.disable_blend()
+            .BlendFunc { src, dst } => Record.blend_func(src, dst)
+            .DepthMask { flag } => Record.depth_mask(flag)
         }
         i = i + 1u64
     }

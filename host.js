@@ -32,6 +32,7 @@ export function createHost(gl, memory, options = {}) {
     program: new Map(),
     buffer: new Map(),
     vao: new Map(),
+    texture: new Map(),
   };
 
   // Fresh views on every call: memory.grow detaches any cached view. The
@@ -162,15 +163,42 @@ export function createHost(gl, memory, options = {}) {
       const data = view(Float32Array, ptr, len);
       gl.uniformMatrix4fv(gl.getUniformLocation(p, readCStr(namePtr)), false, data);
     },
+    gl_uniform_4f(prog, namePtr, x, y, z, w) {
+      const p = tables.program.get(prog >>> 0);
+      if (!p) return;
+      gl.uniform4f(gl.getUniformLocation(p, readCStr(namePtr)), x, y, z, w);
+    },
+    gl_uniform_4fv(prog, namePtr, ptr, len) {
+      const p = tables.program.get(prog >>> 0);
+      if (!p) return;
+      const data = view(Float32Array, ptr, len);
+      gl.uniform4fv(gl.getUniformLocation(p, readCStr(namePtr)), data);
+    },
     gl_uniform_3f(prog, namePtr, x, y, z) {
       const p = tables.program.get(prog >>> 0);
       if (!p) return;
       gl.uniform3f(gl.getUniformLocation(p, readCStr(namePtr)), x, y, z);
     },
+    gl_uniform_2f(prog, namePtr, x, y) {
+      const p = tables.program.get(prog >>> 0);
+      if (!p) return;
+      gl.uniform2f(gl.getUniformLocation(p, readCStr(namePtr)), x, y);
+    },
     gl_uniform_1f(prog, namePtr, x) {
       const p = tables.program.get(prog >>> 0);
       if (!p) return;
       gl.uniform1f(gl.getUniformLocation(p, readCStr(namePtr)), x);
+    },
+    gl_uniform_1i(prog, namePtr, x) {
+      const p = tables.program.get(prog >>> 0);
+      if (!p) return;
+      gl.uniform1i(gl.getUniformLocation(p, readCStr(namePtr)), x | 0);
+    },
+    gl_active_texture(unit) {
+      gl.activeTexture((unit >>> 0));
+    },
+    gl_bind_texture(target, texture) {
+      gl.bindTexture(target >>> 0, tables.texture.get(texture >>> 0) || null);
     },
     gl_enable_depth() {
       gl.enable(gl.DEPTH_TEST);
@@ -187,6 +215,12 @@ export function createHost(gl, memory, options = {}) {
     },
     gl_disable_blend() {
       gl.disable(gl.BLEND);
+    },
+    gl_blend_func(src, dst) {
+      gl.blendFunc(src >>> 0, dst >>> 0);
+    },
+    gl_depth_mask(flag) {
+      gl.depthMask(!!flag);
     },
   };
 

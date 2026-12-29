@@ -326,8 +326,72 @@ test "clear() drops the recorded calls and keeps the host usable" {
     s.release_mutex()
 }
 
-test "CALL_KINDS is the 30 Record members" {
-    assert CALL_KINDS == 30u64
+test "CALL_KINDS is the 38 Record members" {
+    assert CALL_KINDS == 38u64
+}
+
+test "uniform1i, active_texture and bind_texture record their arguments" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.active_texture(GL_TEXTURE0)
+        Record.bind_texture(GL_TEXTURE_2D, 12u32)
+        Record.uniform1i(7u32, c"u_normals", 0i32)
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got.len() == 3u64
+    assert got[0] == Call.ActiveTexture { unit: GL_TEXTURE0 }
+    assert got[1] == Call.BindTexture { target: GL_TEXTURE_2D, texture: 12u32 }
+    match got[2] {
+        .Uniform1i { prog, name, name_len, x } => {
+            assert prog == 7u32 && name != 0u64 && name_len == 9u64 && x == 0i32
+        }
+        _ => ()
+    }
+    s.release_mutex()
+}
+
+test "uniform2f and uniform4f record both components" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.uniform2f(7u32, c"u_scroll", 0.25f32, -0.5f32)
+        Record.uniform4f(7u32, c"u_tint", 0.6f32, 0.05f32, 0.12f32, 1.0f32)
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got.len() == 2u64
+    match got[0] {
+        .Uniform2f { prog, name, name_len, x, y } => {
+            assert prog == 7u32 && name != 0u64 && name_len == 8u64
+            assert x == 0.25f32 && y == -0.5f32
+        }
+        _ => ()
+    }
+    match got[1] {
+        .Uniform4f { prog, name, name_len, x, y, z, w } => {
+            assert prog == 7u32 && name != 0u64 && name_len == 6u64
+            assert x == 0.6f32 && y == 0.05f32 && z == 0.12f32 && w == 1.0f32
+        }
+        _ => ()
+    }
+    s.release_mutex()
+}
+
+test "blend_func and depth_mask record their arguments" {
+    let s: Shared<Mutex<Log>> = Shared.new_mutex(Log.new())
+    let h: Shared<Mutex<Log>> = s.share()
+    provide { Record = Fake(h) } {
+        Record.blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+        Record.depth_mask(false)
+        Record.depth_mask(true)
+    }
+    let got: Vec<Call> = log_of(s)
+    assert got == [
+        Call.BlendFunc { src: GL_SRC_ALPHA, dst: GL_ONE_MINUS_SRC_ALPHA },
+        Call.DepthMask { flag: false },
+        Call.DepthMask { flag: true },
+    ]
+    s.release_mutex()
 }
 
 @budget(max_heap_allocs: 0)

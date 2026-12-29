@@ -3,7 +3,7 @@ namespace webgl
 /// The JavaScript half of the binding, documented as a contract and paired with
 /// a reference implementation (`host.js` at the package root).
 ///
-/// `WebGl` (`src/gl.blood`) declares 30 `extern service` members, each bound to
+/// `WebGl` (`src/gl.blood`) declares 37 `extern service` members, each bound to
 /// a `gl_*` import. This file is where the rules that a host must satisfy live;
 /// it deliberately holds no `extern` of its own, because the host is
 /// JavaScript, not a linked symbol. A consumer's `package.blood` declares the

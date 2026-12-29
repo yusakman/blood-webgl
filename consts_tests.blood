@@ -55,6 +55,17 @@ test "GL_CULL_FACE and GL_BACK" {
     assert GL_CULL_FACE != GL_BACK
 }
 
+test "blend and texture constants are in the right bands" {
+    assert GL_ZERO == 0u32 && GL_ONE == 1u32
+    assert GL_SRC_ALPHA == 770u32 && GL_ONE_MINUS_SRC_ALPHA == 771u32
+    assert GL_FUNC_ADD == 32774u32
+    assert GL_TEXTURE_2D == 3553u32 && GL_TEXTURE0 == 33984u32 && GL_TEXTURE1 == 33985u32
+    assert GL_TEXTURE_WRAP_S == 10242u32 && GL_TEXTURE_WRAP_T == 10243u32
+    assert GL_TEXTURE_MIN_FILTER == 10241u32 && GL_TEXTURE_MAG_FILTER == 10240u32
+    assert GL_REPEAT == 10497u32 && GL_LINEAR == 9729u32 && GL_LINEAR_MIPMAP_LINEAR == 9987u32
+    assert GL_RGBA == 6408u32 && GL_RGBA8 == 32856u32 && GL_UNSIGNED_BYTE == 5121u32
+}
+
 test "every constant is a u32 and no two are equal" {
     let all: [u32] = [
         GL_TRIANGLES, GL_TRIANGLE_FAN, GL_UNSIGNED_SHORT, GL_UNSIGNED_INT,
@@ -62,8 +73,13 @@ test "every constant is a u32 and no two are equal" {
         GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, GL_COLOR_BUFFER_BIT,
         GL_DEPTH_BUFFER_BIT, GL_DEPTH_TEST, GL_LEQUAL, GL_CULL_FACE, GL_BACK,
         GL_LESS,
+        GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO, GL_FUNC_ADD,
+        GL_TEXTURE_2D, GL_TEXTURE0, GL_TEXTURE1, GL_TEXTURE_WRAP_S,
+        GL_TEXTURE_WRAP_T, GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER,
+        GL_REPEAT, GL_LINEAR, GL_LINEAR_MIPMAP_LINEAR, GL_RGBA, GL_RGBA8,
+        GL_UNSIGNED_BYTE,
     ]
-    assert all.len() == 17u64
+    assert all.len() == 35u64
     let i: u64 = 0u64
     while i < all.len() {
         let j: u64 = i + 1u64

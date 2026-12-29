@@ -190,7 +190,7 @@ function checkContract() {
     throw new Error(`page-minted handle did not bind: ${JSON.stringify(calls[0])}`);
   }
   let threw = false;
-  try { host.mint("texture", {}); } catch { threw = true; }
+  try { host.mint("nonsense", {}); } catch { threw = true; }
   if (!threw) throw new Error("mint accepted an unknown kind");
 }
 
