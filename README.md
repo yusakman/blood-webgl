@@ -1,5 +1,7 @@
 # blood-webgl
 
+[![BloodPkg](https://bloodpkg.org/badge/yusakman/blood-webgl.svg)](https://bloodpkg.org/pkg/yusakman/blood-webgl/)
+
 WebGL2 bindings and a testable host contract for [Blood](https://github.com/anomalyco/blood):
 an `extern service` for the WebGL2 calls a 3D scene needs, a checked constant
 table, and an in-VM record host so the bindings can be tested without a browser.
