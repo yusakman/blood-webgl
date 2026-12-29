@@ -9,7 +9,7 @@ table, and an in-VM record host so the bindings can be tested without a browser.
 ## Install
 
 ```sh
-blood pkg add github:yusakman/blood-webgl@v0.1.0
+blood pkg add github:yusakman/blood-webgl@v0.2.0
 ```
 
 Your package declares the WebAssembly half, because a wasm-only
@@ -19,7 +19,7 @@ Your package declares the WebAssembly half, because a wasm-only
 Package {
     name: "web"
     entry: "web.main"
-    deps: [Dep { name: "webgl", source: .Git { url: "https://github.com/yusakman/blood-webgl", tag: "v0.1.0" } }]
+    deps: [Dep { name: "webgl", source: .Git { url: "https://github.com/yusakman/blood-webgl", tag: "v0.2.0" } }]
     ffi: Ffi { symbols: ["gl_*"], common: Link { ld_flags: ["--allow-undefined"] } }
 }
 ```
@@ -45,15 +45,16 @@ fn draw_scene() needs { webgl.WebGl } {
 | Buffers | `make_buffer`, `bind_buffer`, `buffer_data_f32`, `buffer_data_u16`, `buffer_data_u32` |
 | Geometry | `make_vertex_array`, `bind_vertex_array`, `enable_attrib`, `attrib_pointer`, `attrib_pointer_int` |
 | Frame | `viewport`, `clear`, `draw_elements`, `draw_arrays` |
-| Uniforms | `uniform_matrix4fv`, `uniform3f`, `uniform1f` |
-| State | `enable_depth`, `enable_cull`, `disable_cull`, `enable_blend`, `disable_blend` |
+| Textures | `active_texture`, `bind_texture` |
+| Uniforms | `uniform_matrix4fv`, `uniform4f`, `uniform3f`, `uniform2f`, `uniform1f`, `uniform1i` |
+| State | `enable_depth`, `enable_cull`, `disable_cull`, `enable_blend`, `disable_blend`, `blend_func`, `depth_mask` |
 
-That is the **whole** surface of v0.1 — 30 calls and 17 constants
+That is the **whole** surface of v0.2 — 37 calls and 35 constants
 (`src/consts.blood`), on purpose — see "Why it stops here".
 
 ## Why it stops here
 
-Blood is pre-alpha (`v0.0.19`): the ffi shape can change, and a package that
+Blood is pre-alpha (`v0.0.26`): the ffi shape can change, and a package that
 tries to mirror all ~250 WebGL2 calls and ~1200 constants would be mostly
 surface that cannot be tested without a browser. This release does the two
 things that are hard and that every later layer needs:
@@ -84,7 +85,7 @@ does the same for the JS half: `src/gl.blood` and `host.js` must match
 one-to-one, and a stub context checks the handle, unbind, `memory.grow` view,
 and single-log rules in `Node`.
 
-`consts_tests.blood` checks the 17 enum values (especially the
+`consts_tests.blood` checks the 35 enum values (especially the
 easily-transposed pairs), `record_tests.blood` checks one exact call sequence
 per group plus the handle edge cases and two `verify.property` invariants, and
 `src/record.blood` is the in-VM host they install with `provide { Record =

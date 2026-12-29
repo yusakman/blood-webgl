@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 — 2026-12-29
+
+- `gl`: +7 calls for the water scene — `uniform4f`, `uniform2f`, `uniform1i`,
+  `active_texture`, `bind_texture`, `blend_func`, `depth_mask` (37 total).
+- `consts`: +18 `GL_*` constants (`GL_SRC_ALPHA`, `GL_ONE_MINUS_SRC_ALPHA`,
+  `GL_ONE`, `GL_ZERO`, `GL_FUNC_ADD`, `GL_TEXTURE_2D`, `GL_TEXTURE0`,
+  `GL_TEXTURE1`, `GL_TEXTURE_WRAP_S`, `GL_TEXTURE_WRAP_T`,
+  `GL_TEXTURE_MIN_FILTER`, `GL_TEXTURE_MAG_FILTER`, `GL_REPEAT`, `GL_LINEAR`,
+  `GL_LINEAR_MIPMAP_LINEAR`, `GL_RGBA`, `GL_RGBA8`, `GL_UNSIGNED_BYTE`, 35 total).
+- toolchain: `package.lock` `verify` dep bumped to Blood `v0.0.26`; `blood check`
+  and the full test suite pass on 0.0.26 (the lock moved with the toolchain).
+- `record`: `Call` variants for the 7 calls (38 total; `CALL_KINDS` = 38),
+  `Fake` implementations, `replay` arms, and tests.
+- `host.js`: the matching `gl_*` entries plus a `texture` handle table.
+- `tools/host-table-check.mjs`: the "unknown kind" probe now uses `nonsense`
+  since `texture` is a real kind.
+
 ## 0.1.0 — 2026-12-24
 
 First release: the WebGL2 binding subset a Blood 3D scene uses, a checked

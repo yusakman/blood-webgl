@@ -5,7 +5,7 @@ an `extern service` for the WebGL2RenderingContext subset a 3D scene needs, a ch
 constant table, and an in-VM record/replay host so bindings can be tested without a
 browser.
 
-Target compiler: Blood `v0.0.19` (same as `blood-math3d` and `blood-porto`).
+Target compiler: Blood `v0.0.26` (same as `blood-math3d` and `blood-porto`).
 
 Status: **plan — not started. Foundation release first, by design.**
 
@@ -51,7 +51,7 @@ the actual point — a **contract that can be tested and then trusted**.
 
 ## 2. What "foundation" means
 
-Blood is pre-alpha (`v0.0.19`); APIs move between releases and `blood guide ffi`
+Blood is pre-alpha (`v0.0.26`); APIs move between releases and `blood guide ffi`
 warns to re-check the ffi shape each time. A package that tries to cover all of
 WebGL2 at once would be:
 
@@ -314,7 +314,7 @@ M2/M7, introspection, context loss.
 
 | Risk | Mitigation |
 | --- | --- |
-| Pre-alpha `extern service`/`@export` shape changes | pin `toolchain: "0.0.19"`; re-check `blood guide ffi` each release; keep the surface small (30, not 250) so a migration is cheap |
+| Pre-alpha `extern service`/`@export` shape changes | pin `toolchain: "0.0.26"`; re-check `blood guide ffi` each release; keep the surface small (30, not 250) so a migration is cheap |
 | Wasm `--allow-undefined` needs its own package | the consumer's `package.blood` carries `ffi.common`; this package declares only the import symbols |
 | JS views invalidated by `memory.grow` | host rule: rebuild views from `memory.buffer` on every call (§5.1); Node table test cannot catch this — headless Chrome check does |
 | `provide` state without mutable globals | `Record` uses a caller-allocated arena, same pattern as `web/state.blood`; no `std.Unsafe` |
